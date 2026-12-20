@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSight - operating system algorithms, visualised</title>
+<style>
+  :root {
+    --bg: #0a0f1e; --panel: #121a31; --panel2: #18223f; --ink: #e9edf8; --mute: #94a1c2;
+    --line: #26335a; --accent: #6ef0c6; --bad: #ff7b8a; --good: #7ee2a0; --warn: #ffc56b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: radial-gradient(1200px 500px at 20% -10%, #17235a 0%, transparent 60%), var(--bg);
+         color: var(--ink); font: 15px/1.5 var(--sans); min-height: 100vh; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px 60px; }
+  header { padding: 34px 0 18px; display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: end; justify-content: space-between; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--mute); max-width: 560px; margin: 6px 0 0; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { font: 12px var(--mono); color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  nav button { background: none; border: 0; color: var(--mute); font: 600 14px var(--sans); padding: 12px 16px; cursor: pointer;
+               border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav button:hover { color: var(--ink); }
+  nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  section.tab { display: none; }
+  section.tab.on { display: block; }
+  h2 { margin: 0 0 4px; font-size: 22px; }
+  .lede { color: var(--mute); margin: 0 0 18px; max-width: 760px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .seg button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px;
+                font: 600 13px var(--sans); cursor: pointer; }
+  .seg button:hover { border-color: #3a4c85; }
+  .seg button[aria-pressed="true"] { background: #153a39; border-color: var(--accent); color: var(--accent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .controls button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px;
+                     padding: 7px 14px; font: 600 13px var(--sans); cursor: pointer; }
+  .controls button.primary { background: var(--accent); color: #062a21; border-color: var(--accent); min-width: 84px; }
+  .controls input[type=range] { accent-color: var(--accent); }
+  .controls label { color: var(--mute); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .scrub { flex: 1; min-width: 160px; }
+  .mono { font-family: var(--mono); }
+
+  /* Gantt */
+  .gantt { position: relative; height: 54px; background: #0d1429; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .gseg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; color: #08101f;
+          font: 700 13px var(--mono); border-right: 2px solid #0d1429; overflow: hidden; transition: filter .2s, opacity .2s; }
+  .gseg.idle { background: repeating-linear-gradient(45deg, #1c2748 0 6px, #141c37 6px 12px) !important; color: var(--mute); }
+  .gseg.dim { opacity: .28; }
+  .gseg.now { filter: brightness(1.15); outline: 2px solid #fff; outline-offset: -2px; }
+  .cursor { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff; box-shadow: 0 0 10px #fff9; pointer-events: none; }
+  .axis { position: relative; height: 22px; margin-top: 4px; font: 11px var(--mono); color: var(--mute); }
+  .axis span { position: absolute; transform: translateX(-50%); }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+  .stat { background: var(--panel2); border-radius: 10px; padding: 12px 14px; }
+  .stat b { display: block; font: 700 24px var(--mono); color: var(--ink); }
+  .stat span { font-size: 12px; color: var(--mute); }
+  .stat.hl b { color: var(--accent); }
+  .now-line { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 14px 0 0; font-size: 14px; color: var(--mute); }
+  .now-line b { color: var(--ink); font-family: var(--mono); }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  table { border-collapse: collapse; width: 100%; font: 13px var(--mono); }
+  th { text-align: right; color: var(--mute); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  td { text-align: right; padding: 7px 10px; border-bottom: 1px solid #1b2547; }
+  th:first-child, td:first-child { text-align: left; }
+  tr.done td { color: var(--ink); }
+  tr.wait td { color: #5f6c91; }
+  tr.runrow td:first-child { color: var(--accent); }
+
+  /* comparison bars */
+  .bars { display: grid; gap: 8px; }
+  .barrow { display: grid; grid-template-columns: 170px 1fr 70px; gap: 12px; align-items: center; background: none; border: 0; color: inherit;
+            padding: 4px 6px; border-radius: 8px; cursor: pointer; text-align: left; font: inherit; }
+  .barrow:hover { background: #162042; }
+  .barrow.sel { background: #12313a; }
+  .barrow .name { font-size: 13px; color: var(--mute); }
+  .barrow.sel .name { color: var(--accent); }
+  .barrow .track { height: 14px; background: #0d1429; border-radius: 7px; overflow: hidden; }
+  .barrow .fill { height: 100%; background: #4b6bd6; border-radius: 7px; transition: width .5s; }
+  .barrow.sel .fill { background: var(--accent); }
+  .barrow .val { font: 600 13px var(--mono); text-align: right; }
+
+  /* paging */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { min-width: 34px; text-align: center; padding: 6px 4px; border-radius: 8px; font: 700 14px var(--mono); background: #0d1429; color: #56648f;
+          border: 1px solid var(--line); transition: all .15s; }
+  .chip.seen { color: var(--ink); }
+  .chip.fault { background: #3b1a28; border-color: var(--bad); color: #ffd1d8; }
+  .chip.hit { background: #14341f; border-color: var(--good); color: #cdf5da; }
+  .chip.cur { box-shadow: 0 0 0 2px #fff; }
+  .ptable { border-collapse: separate; border-spacing: 6px; width: auto; }
+  .ptable td, .ptable th { text-align: center; padding: 0; border: 0; }
+  .ptable .fr { width: 38px; height: 38px; border-radius: 8px; background: #0d1429; border: 1px solid var(--line); display: grid; place-items: center;
+                font: 700 14px var(--mono); color: transparent; transition: color .15s; }
+  .ptable .col.shown .fr { color: var(--ink); }
+  .ptable .col.shown .fr.new { background: #3b1a28; border-color: var(--bad); }
+  .ptable .rowlabel { color: var(--mute); font: 12px var(--mono); text-align: right; padding-right: 6px; }
+  .ptable .flag { height: 18px; font: 700 12px var(--mono); color: transparent; }
+  .ptable .col.shown .flag { color: var(--bad); }
+  .scroll { overflow-x: auto; padding-bottom: 6px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--mute); margin-top: 10px; }
+
+  /* belady */
+  svg text { font-family: var(--mono); }
+  .callout { border-left: 3px solid var(--bad); background: #2a1824; padding: 12px 16px; border-radius: 0 10px 10px 0; margin-top: 14px; }
+
+  /* banker */
+  .req { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .req:last-child { border-bottom: 0; }
+  .pill { font: 700 12px var(--mono); padding: 4px 10px; border-radius: 999px; }
+  .pill.ok { background: #14341f; color: var(--good); }
+  .pill.wait { background: #3a2f12; color: var(--warn); }
+  .pill.bad { background: #3b1a28; color: var(--bad); }
+  .seqrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 12px; }
+  .seqitem { padding: 8px 14px; border-radius: 10px; background: #0d1429; border: 1px solid var(--line); font: 700 14px var(--mono); color: #56648f; }
+  .seqitem.on { background: #14341f; border-color: var(--good); color: #d5f7e0; }
+  .seqitem.cur { box-shadow: 0 0 0 2px #fff; }
+  #k-table th, #k-table td { text-align: left; }
+  #k-table th:nth-child(n+2), #k-table td:nth-child(n+2) { letter-spacing: .18em; padding-left: 24px; }
+  .work { font: 14px var(--mono); color: var(--mute); }
+  .work b { color: var(--accent); }
+
+  .phil-wrap { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 22px; align-items: center; }
+  @media (max-width: 760px) { .phil-wrap { grid-template-columns: 1fr; } }
+  .bigbar { display: grid; grid-template-columns: 150px 1fr 90px; gap: 12px; align-items: center; margin: 8px 0; font-size: 13px; }
+  .bigbar .track { height: 22px; background: #0d1429; border-radius: 6px; overflow: hidden; }
+  .bigbar .fill { height: 100%; border-radius: 6px; transition: width .6s; }
+  .bigbar .val { font: 700 14px var(--mono); text-align: right; }
+  .slots { display: flex; gap: 8px; margin: 4px 0 8px; }
+  .slot-cell { width: 54px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: #0d1429; display: grid; place-items: center; font: 700 12px var(--mono); color: #56648f; }
+  .slot-cell.full { background: #14341f; border-color: var(--good); color: #d5f7e0; }
+  .verdict { font: 700 15px var(--mono); margin: 0 0 8px; }
+  .verdict.bad { color: var(--bad); } .verdict.good { color: var(--good); }
+  footer { color: var(--mute); font-size: 13px; border-top: 1px solid var(--line); padding-top: 18px; margin-top: 30px; }
+  footer code { font-family: var(--mono); color: var(--ink); }
+  @media (max-width: 640px) { h1 { font-size: 26px; } .barrow { grid-template-columns: 110px 1fr 54px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>OS<span>ight</span></h1>
+      <p class="tag">Watch an operating system make decisions: who gets the CPU, which memory page gets evicted, and when a resource request is safe to grant.</p>
+    </div>
+    <div class="badges">
+      <span class="badge">C99 engine</span><span class="badge">6 schedulers</span><span class="badge">4 page algorithms</span><span class="badge">Banker's algorithm</span><span class="badge">POSIX threads</span>
+    </div>
+  </header>
+
+  <nav role="tablist" aria-label="Simulator">
+    <button role="tab" aria-selected="true"  data-tab="sched">CPU scheduling</button>
+    <button role="tab" aria-selected="false" data-tab="page">Page replacement</button>
+    <button role="tab" aria-selected="false" data-tab="belady">Belady's anomaly</button>
+    <button role="tab" aria-selected="false" data-tab="bank">Deadlock avoidance</button>
+    <button role="tab" aria-selected="false" data-tab="sync">Synchronization</button>
+  </nav>
+
+  <!-- ================= CPU scheduling ================= -->
+  <section class="tab on" id="tab-sched">
+    <h2>CPU scheduling</h2>
+    <p class="lede">Four processes, six policies. Pick an algorithm and press play: the white cursor is the clock, and the Gantt chart shows who holds the CPU at each moment.</p>
+    <div class="seg" id="s-algos" role="group" aria-label="Scheduling algorithm"></div>
+    <div class="card">
+      <h3>Gantt chart <span id="s-title" style="text-transform:none;letter-spacing:0;color:var(--ink);font-weight:600"></span></h3>
+      <div class="gantt" id="s-gantt"></div>
+      <div class="axis" id="s-axis"></div>
+      <div class="now-line">
+        <span>Clock <b id="s-clock">0</b></span>
+        <span>CPU <b id="s-cpu">-</b></span>
+        <span>Ready <b id="s-ready">-</b></span>
+      </div>
+      <div class="controls" id="s-controls"></div>
+    </div>
+    <div class="stat-row" id="s-stats"></div>
+    <div class="card"><h3>Per-process results</h3><table id="s-table"></table></div>
+    <div class="card"><h3>Average waiting time, all algorithms (click to compare)</h3><div class="bars" id="s-bars"></div></div>
+  </section>
+
+  <!-- ================= Page replacement ================= -->
+  <section class="tab" id="tab-page">
+    <h2>Page replacement</h2>
+    <p class="lede">The same 20-page reference string with 3 frames. A red cell is a page fault that loads a page; green chips are hits. Optimal looks into the future, so it is the lower bound the others chase.</p>
+    <div class="seg" id="p-algos" role="group" aria-label="Page replacement algorithm"></div>
+    <div class="card">
+      <h3>Reference string</h3>
+      <div class="chips" id="p-chips"></div>
+      <div class="scroll" style="margin-top:14px"><table class="ptable" id="p-table"></table></div>
+      <div class="legend"><span><span class="dot" style="background:var(--bad)"></span>page fault (page loaded here)</span><span><span class="dot" style="background:var(--good)"></span>hit</span></div>
+      <div class="controls" id="p-controls"></div>
+    </div>
+    <div class="stat-row" id="p-stats"></div>
+    <div class="card"><h3>Total page faults, 3 frames (click to compare)</h3><div class="bars" id="p-bars"></div></div>
+  </section>
+
+  <!-- ================= Belady ================= -->
+  <section class="tab" id="tab-belady">
+    <h2>Belady's anomaly</h2>
+    <p class="lede">Give a process more memory and it should fault less. FIFO breaks that rule: on the string 1 2 3 4 1 2 5 1 2 3 4 5, going from three to four frames makes it fault more. LRU and Optimal never do.</p>
+    <div class="card"><h3>Page faults vs number of frames</h3><div id="b-chart"></div>
+      <div class="callout" id="b-callout"></div></div>
+  </section>
+
+  <!-- ================= Banker ================= -->
+  <section class="tab" id="tab-bank">
+    <h2>Deadlock avoidance: Banker's algorithm</h2>
+    <p class="lede">Before granting a request, the Banker pretends to grant it and checks whether some order still lets every process finish. If not, the request waits, even if the resources are free.</p>
+    <div class="card"><h3>System state</h3><table id="k-table"></table><p class="work" id="k-avail"></p></div>
+    <div class="card"><h3>Safety check: one order in which every process can finish</h3>
+      <div class="seqrow" id="k-seq"></div><p class="work" id="k-work"></p><div class="controls" id="k-controls"></div></div>
+    <div class="card"><h3>Resource requests, replayed in order</h3><div id="k-reqs"></div></div>
+  </section>
+
+  <!-- ================= Synchronization ================= -->
+  <section class="tab" id="tab-sync">
+    <h2>Synchronization with real threads</h2>
+    <p class="lede">These demos run on actual POSIX threads: a race that loses updates, a bounded buffer built from semaphores, and five philosophers that really deadlock and are rescued by one rule.</p>
+    <div class="card"><h3>Race condition: one shared counter, 4 threads</h3><div id="y-race"></div></div>
+    <div class="card"><h3>Producer-consumer: bounded buffer, semaphores + mutex</h3>
+      <div class="stat-row" id="y-pc-stats"></div><div id="y-buffer"></div><p class="work" id="y-pc-note"></p></div>
+    <div class="card"><h3>Dining philosophers</h3>
+      <div class="seg" id="y-modes" role="group" aria-label="Fork strategy">
+        <button data-m="naive" aria-pressed="true">Naive: left fork, then right</button>
+        <button data-m="ordered" aria-pressed="false">Ordered: lower-numbered fork first</button>
+      </div>
+      <div class="phil-wrap"><div id="y-table"></div><div id="y-phil-text"></div></div>
+      <div class="controls"><button class="primary" id="y-replay">Replay</button></div>
+    </div>
+  </section>
+
+  <footer>
+    Every number here is produced by the C engine (<code>osight export</code>) and verified by <code>make test</code>: textbook answers,
+    randomised invariants and an independent Python model that must agree on every finish time and page fault.
+  </footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.OSIGHT;
+  var COLORS = ["#6ea8ff", "#ffb86b", "#c792ff", "#5eead4", "#ff8fab", "#c3e88d", "#ffd866", "#89ddff"];
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag), k;
+    for (k in (attrs || {})) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "html") n.innerHTML = attrs[k];
+      else if (k === "style") n.style.cssText = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { n.appendChild(c); });
+    return n;
+  }
+  function fmt(x) { return (Math.round(x * 100) / 100).toString(); }
+
+  /* ---------- tabs ---------- */
+  document.querySelectorAll("nav button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll("nav button").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+      document.querySelectorAll("section.tab").forEach(function (s) { s.classList.toggle("on", s.id === "tab-" + b.dataset.tab); });
+      S.playing = P.playing = K.playing = false; syncButtons();
+      if (b.dataset.tab === "sync" && window.OSightUI) replayPhilHook();
+    });
+  });
+
+  /* ---------- playback controls ---------- */
+  var replayPhilHook = function () { if (typeof replayPhil === "function") replayPhil(); };
+  var buttons = [];
+  function syncButtons() { buttons.forEach(function (f) { f(); }); }
+  function makeControls(host, st, opts) {
+    var play = el("button", { "class": "primary", text: "Play" });
+    var step = el("button", { text: "Step" });
+    var reset = el("button", { text: "Reset" });
+    var scrub = el("input", { type: "range", "class": "scrub", min: 0, max: opts.max(), step: opts.fine ? 0.05 : 1, value: 0, "aria-label": "Position" });
+    var spd = el("input", { type: "range", min: 1, max: 8, step: 1, value: st.speed, "aria-label": "Speed" });
+    play.addEventListener("click", function () {
+      if (!st.playing && st.t >= opts.max()) st.t = 0;
+      st.playing = !st.playing; syncButtons();
+    });
+    step.addEventListener("click", function () { st.playing = false; st.t = Math.min(opts.max(), Math.floor(st.t) + 1); opts.update(); syncButtons(); });
+    reset.addEventListener("click", function () { st.playing = false; st.t = 0; opts.update(); syncButtons(); });
+    scrub.addEventListener("input", function () { st.playing = false; st.t = parseFloat(scrub.value); opts.update(); syncButtons(); });
+    spd.addEventListener("input", function () { st.speed = parseInt(spd.value, 10); });
+    host.innerHTML = "";
+    [play, step, reset, scrub, el("label", { text: "Speed" }, [spd])].forEach(function (n) { host.appendChild(n); });
+    buttons.push(function () { play.textContent = st.playing ? "Pause" : "Play"; });
+    return { scrub: scrub, refresh: function () { scrub.max = opts.max(); scrub.value = st.t; } };
+  }
+
+  /* =============================================================== */
+  /* CPU scheduling                                                   */
+  /* =============================================================== */
+  var S = { i: 0, t: 0, playing: false, speed: 3 };
+  S.i = D.sched.findIndex(function (r) { return r.algo === "rr"; });
+  var sc;  // controls handle
+
+  function sres() { return D.sched[S.i]; }
+  function buildSchedAlgos() {
+    var host = $("#s-algos"); host.innerHTML = "";
+    D.sched.forEach(function (r, i) {
+      var b = el("button", { text: r.algo.toUpperCase() + (r.quantum ? " q=" + r.quantum : ""), "aria-pressed": i === S.i ? "true" : "false", title: r.title });
+      b.addEventListener("click", function () { S.i = i; S.t = 0; S.playing = false; buildSched(); syncButtons(); });
+      host.appendChild(b);
+    });
+  }
+  function buildSched() {
+    var r = sres();
+    buildSchedAlgos();
+    $("#s-title").textContent = "  " + r.title + (r.quantum ? " (quantum " + r.quantum + ")" : "");
+    var g = $("#s-gantt"); g.innerHTML = "";
+    r.gantt.forEach(function (s, idx) {
+      var w = (s.end - s.start) / r.makespan * 100;
+      var d = el("div", { "class": "gseg" + (s.pid < 0 ? " idle" : ""), "data-i": idx,
+        style: "left:" + (s.start / r.makespan * 100) + "%;width:" + w + "%;background:" + (s.pid < 0 ? "" : COLORS[s.pid % COLORS.length]),
+        title: s.name + "  [" + s.start + ", " + s.end + ")", text: w > 3.2 ? s.name : "" });
+      g.appendChild(d);
+    });
+    g.appendChild(el("div", { "class": "cursor", id: "s-cursor" }));
+    var ax = $("#s-axis"); ax.innerHTML = "";
+    var stepT = r.makespan > 40 ? 5 : r.makespan > 20 ? 2 : 1;
+    for (var t = 0; t <= r.makespan; t += stepT) ax.appendChild(el("span", { style: "left:" + (t / r.makespan * 100) + "%", text: t }));
+    // table
+    var tb = $("#s-table"); tb.innerHTML = "";
+    var head = ["Process", "Arrival", "Burst", "Priority", "Start", "Finish", "Waiting", "Turnaround", "Response"];
+    tb.appendChild(el("tr", {}, head.map(function (h) { return el("th", { text: h }); })));
+    r.procs.forEach(function (p, i) {
+      var tr = el("tr", { id: "s-row-" + i });
+      var c0 = el("td"); c0.appendChild(el("span", { "class": "dot", style: "background:" + COLORS[i % COLORS.length] })); c0.appendChild(document.createTextNode(p.name));
+      tr.appendChild(c0);
+      [p.arrival, p.burst, p.priority, p.start, p.finish, p.waiting, p.turnaround, p.response].forEach(function (v) { tr.appendChild(el("td", { text: v })); });
+      tb.appendChild(tr);
+    });
+    // stats
+    var st = $("#s-stats"); st.innerHTML = "";
+    [["Avg waiting", fmt(r.avg_wait), true], ["Avg turnaround", fmt(r.avg_turnaround), false], ["Avg response", fmt(r.avg_response), false],
+     ["CPU utilisation", fmt(r.cpu_util) + "%", false], ["Context switches", r.switches, false]].forEach(function (a) {
+      st.appendChild(el("div", { "class": "stat" + (a[2] ? " hl" : "") }, [el("b", { text: a[1] }), el("span", { text: a[0] })]));
+    });
+    // bars
+    var bars = $("#s-bars"); bars.innerHTML = "";
+    var mx = Math.max.apply(null, D.sched.map(function (x) { return x.avg_wait; }));
+    D.sched.forEach(function (x, i) {
+      var b = el("button", { "class": "barrow" + (i === S.i ? " sel" : ""), "aria-label": x.title + " average waiting " + fmt(x.avg_wait) }, [
+        el("span", { "class": "name", text: x.title.replace(" (non-preemptive)", "").replace(" (3 levels)", "") }),
+        el("span", { "class": "track" }, [el("span", { "class": "fill", style: "display:block;width:" + (x.avg_wait / mx * 100) + "%" })]),
+        el("span", { "class": "val", text: fmt(x.avg_wait) })]);
+      b.addEventListener("click", function () { S.i = i; S.t = 0; S.playing = false; buildSched(); syncButtons(); });
+      bars.appendChild(b);
+    });
+    sc = makeControls($("#s-controls"), S, { max: function () { return sres().makespan; }, update: updateSched, fine: true });
+    updateSched();
+  }
+  function updateSched() {
+    var r = sres(), t = Math.min(S.t, r.makespan), now = Math.min(Math.floor(t), r.makespan - 1);
+    $("#s-cursor").style.left = (t / r.makespan * 100) + "%";
+    var cur = null, ran = r.procs.map(function () { return 0; });
+    r.gantt.forEach(function (s, idx) {
+      var node = $('.gseg[data-i="' + idx + '"]');
+      var isNow = now >= s.start && now < s.end;
+      if (isNow) cur = s;
+      node.classList.toggle("now", isNow && S.t > 0 && S.t < r.makespan);
+      node.classList.toggle("dim", s.start >= t && !isNow);
+      if (s.pid >= 0) ran[s.pid] += Math.max(0, Math.min(now, s.end) - s.start);
+    });
+    if (t >= r.makespan) cur = null;
+    var ready = [];
+    r.procs.forEach(function (p, i) {
+      var done = t >= p.finish;
+      var tr = $("#s-row-" + i);
+      tr.className = done ? "done" : (p.arrival <= now ? "" : "wait");
+      if (!done && p.arrival <= now && cur && cur.pid !== i) ready.push(p.name + "(" + (p.burst - ran[i]) + ")");
+    });
+    $("#s-clock").textContent = fmt(t);
+    $("#s-cpu").textContent = cur ? (cur.pid < 0 ? "idle" : cur.name) : "-";
+    $("#s-ready").textContent = ready.length ? ready.join("  ") : "-";
+    sc.refresh();
+  }
+
+  /* =============================================================== */
+  /* Page replacement                                                 */
+  /* =============================================================== */
+  var P = { i: 0, t: 0, playing: false, speed: 3 };
+  var pc;
+  function pres() { return D.paging.results[P.i]; }
+  function buildPage() {
+    var r = pres(), n = r.steps.length, i, j;
+    var host = $("#p-algos"); host.innerHTML = "";
+    D.paging.results.forEach(function (x, k) {
+      var b = el("button", { text: x.algo.toUpperCase(), "aria-pressed": k === P.i ? "true" : "false", title: x.title });
+      b.addEventListener("click", function () { P.i = k; P.t = 0; P.playing = false; buildPage(); syncButtons(); });
+      host.appendChild(b);
+    });
+    var chips = $("#p-chips"); chips.innerHTML = "";
+    r.steps.forEach(function (s, k) { chips.appendChild(el("span", { "class": "chip", id: "p-chip-" + k, text: s.page })); });
+    var tb = $("#p-table"); tb.innerHTML = "";
+    var hdr = el("tr"); hdr.appendChild(el("td")); 
+    r.steps.forEach(function (s, k) { hdr.appendChild(el("td", { "class": "col", id: "p-h-" + k })); });
+    for (j = 0; j < r.frames; j++) {
+      var tr = el("tr"); tr.appendChild(el("td", { "class": "rowlabel", text: "frame " + (j + 1) }));
+      for (i = 0; i < n; i++) {
+        var v = r.steps[i].frames[j], prev = i ? r.steps[i - 1].frames[j] : -1;
+        var isNew = r.steps[i].fault && v !== prev;
+        var cell = el("td", { "class": "col", "data-c": i }, [el("div", { "class": "fr" + (isNew ? " new" : ""), text: v < 0 ? "" : v,
+          title: isNew && r.steps[i].victim >= 0 ? "evicts page " + r.steps[i].victim : "" })]);
+        tr.appendChild(cell);
+      }
+      tb.appendChild(tr);
+    }
+    var flags = el("tr"); flags.appendChild(el("td", { "class": "rowlabel", text: "fault" }));
+    r.steps.forEach(function (s, k) { flags.appendChild(el("td", { "class": "col", "data-c": k }, [el("div", { "class": "flag", text: s.fault ? "X" : "" })])); });
+    tb.appendChild(flags);
+    var bars = $("#p-bars"); bars.innerHTML = "";
+    var mx = Math.max.apply(null, D.paging.results.map(function (x) { return x.faults; }));
+    D.paging.results.forEach(function (x, k) {
+      var b = el("button", { "class": "barrow" + (k === P.i ? " sel" : ""), "aria-label": x.title + " " + x.faults + " faults" }, [
+        el("span", { "class": "name", text: x.title }),
+        el("span", { "class": "track" }, [el("span", { "class": "fill", style: "display:block;width:" + (x.faults / mx * 100) + "%" })]),
+        el("span", { "class": "val", text: x.faults })]);
+      b.addEventListener("click", function () { P.i = k; P.t = 0; P.playing = false; buildPage(); syncButtons(); });
+      bars.appendChild(b);
+    });
+    pc = makeControls($("#p-controls"), P, { max: function () { return pres().steps.length; }, update: updatePage });
+    updatePage();
+  }
+  function updatePage() {
+    var r = pres(), k = Math.floor(P.t), faults = 0, i;
+    for (i = 0; i < r.steps.length; i++) {
+      var shown = i < k, c = $("#p-chip-" + i);
+      c.className = "chip" + (shown ? " seen " + (r.steps[i].fault ? "fault" : "hit") : "") + (i === k - 1 ? " cur" : "");
+      if (shown && r.steps[i].fault) faults++;
+    }
+    document.querySelectorAll("#p-table .col[data-c]").forEach(function (td) { td.classList.toggle("shown", parseInt(td.dataset.c, 10) < k); });
+    var hits = k - faults, st = $("#p-stats"); st.innerHTML = "";
+    [["Page faults", faults, true], ["Hits", hits, false], ["Fault rate", (k ? fmt(100 * faults / k) : "0") + "%", false], ["Accesses", k + " / " + r.steps.length, false]].forEach(function (a) {
+      st.appendChild(el("div", { "class": "stat" + (a[2] ? " hl" : "") }, [el("b", { text: a[1] }), el("span", { text: a[0] })]));
+    });
+    pc.refresh();
+  }
+
+  /* =============================================================== */
+  /* Belady                                                           */
+  /* =============================================================== */
+  function buildBelady() {
+    var B = D.belady, W = 760, H = 330, L = 52, R = 24, T = 20, Bm = 48, maxY = 13;
+    var x = function (f) { return L + (f - 1) / (B.frames.length - 1) * (W - L - R); };
+    var y = function (v) { return H - Bm - v / maxY * (H - Bm - T); };
+    var colors = { fifo: "#ff7b8a", lru: "#6ea8ff", opt: "#6ef0c6" };
+    var names = { fifo: "FIFO", lru: "LRU", opt: "Optimal" };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Page faults versus frames. FIFO rises from 9 to 10 faults when frames go from 3 to 4.">';
+    for (var v = 0; v <= 12; v += 2) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#26335a"/><text x="' + (L - 10) + '" y="' + (y(v) + 4) + '" text-anchor="end" fill="#94a1c2" font-size="12">' + v + '</text>';
+    B.frames.forEach(function (f) { s += '<text x="' + x(f) + '" y="' + (H - Bm + 22) + '" text-anchor="middle" fill="#94a1c2" font-size="12">' + f + '</text>'; });
+    s += '<text x="' + (W / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="#94a1c2" font-size="12">number of frames</text>';
+    s += '<text x="14" y="' + (H / 2 - 20) + '" fill="#94a1c2" font-size="12" transform="rotate(-90 14 ' + (H / 2 - 20) + ')" text-anchor="middle">page faults</text>';
+    B.series.forEach(function (se) {
+      var pts = se.faults.map(function (v2, i) { return x(i + 1) + "," + y(v2); }).join(" ");
+      s += '<polyline fill="none" stroke="' + colors[se.algo] + '" stroke-width="3" stroke-linejoin="round" points="' + pts + '"/>';
+      se.faults.forEach(function (v2, i) { s += '<circle cx="' + x(i + 1) + '" cy="' + y(v2) + '" r="4.5" fill="' + colors[se.algo] + '"/>'; });
+    });
+    var f = B.series.filter(function (q) { return q.algo === "fifo"; })[0].faults;
+    s += '<circle cx="' + x(3) + '" cy="' + y(f[2]) + '" r="11" fill="none" stroke="#fff" stroke-width="2"/>';
+    s += '<circle cx="' + x(4) + '" cy="' + y(f[3]) + '" r="11" fill="none" stroke="#fff" stroke-width="2"/>';
+    s += '<text x="' + (x(1) + 8) + '" y="' + y(2.2) + '" fill="#fff" font-size="14" font-weight="700">FIFO: ' + f[2] + ' faults with 3 frames,</text>';
+    s += '<text x="' + (x(1) + 8) + '" y="' + (y(2.2) + 20) + '" fill="#ff9aa6" font-size="14" font-weight="700">but ' + f[3] + ' faults with 4 (circled)</text>';
+    var lx = W - R - 150;
+    B.series.forEach(function (se, i) {
+      s += '<rect x="' + lx + '" y="' + (T + i * 22) + '" width="14" height="4" rx="2" fill="' + colors[se.algo] + '"/><text x="' + (lx + 22) + '" y="' + (T + 6 + i * 22) + '" fill="#e9edf8" font-size="13">' + names[se.algo] + '</text>';
+    });
+    $("#b-chart").innerHTML = s + "</svg>";
+    var l = B.series.filter(function (q) { return q.algo === "lru"; })[0].faults;
+    $("#b-callout").innerHTML = "<b>FIFO: " + f[2] + " faults with 3 frames, " + f[3] + " with 4.</b> It evicts by age, so a bigger memory can reshuffle which pages are old at exactly the wrong moments. " +
+      "LRU goes " + l[2] + " to " + l[3] + ", because the pages it keeps with n frames are always a subset of the pages it keeps with n+1.";
+  }
+
+  /* =============================================================== */
+  /* Banker                                                           */
+  /* =============================================================== */
+  var K = { t: 0, playing: false, speed: 2 }, kc;
+  function buildBank() {
+    var b = D.banker, tb = $("#k-table"); tb.innerHTML = "";
+    var res = "ABCDEFGH".split("");
+    tb.appendChild(el("tr", {}, [el("th", { text: "Process" }), el("th", { text: "Allocation" }), el("th", { text: "Max" }), el("th", { text: "Need" })]));
+    b.processes.forEach(function (p) {
+      tb.appendChild(el("tr", {}, [el("td", { text: p.name }), el("td", { text: p.alloc.join("  ") }), el("td", { text: p.max.join("  ") }), el("td", { text: p.need.join("  ") })]));
+    });
+    $("#k-avail").innerHTML = "Available (resources " + res.slice(0, b.m).join(" ") + "): <b>" + b.available.join("  ") + "</b>";
+    var seq = $("#k-seq"); seq.innerHTML = "";
+    if (b.safe) b.sequence.forEach(function (pi, i) {
+      seq.appendChild(el("span", { "class": "seqitem", id: "k-s-" + i, text: "P" + pi }));
+      if (i < b.sequence.length - 1) seq.appendChild(el("span", { text: "\u2192", style: "color:var(--mute)" }));
+    });
+    kc = makeControls($("#k-controls"), K, { max: function () { return b.sequence.length; }, update: updateBank });
+    var rq = $("#k-reqs"); rq.innerHTML = "";
+    D.requests.forEach(function (r) {
+      var cls = r.result === 0 ? "ok" : r.result === 2 ? "wait" : "bad";
+      var label = r.result === 0 ? "GRANTED" : r.result === 2 ? "MUST WAIT" : r.result === 3 ? "DENIED: UNSAFE" : "DENIED";
+      var note = r.result === 0 ? "A safe order still exists afterwards." : r.result === 2 ? "Not enough of the resource is free right now." :
+                 "The resources are free, but granting them would leave no safe order: a deadlock could follow.";
+      rq.appendChild(el("div", { "class": "req" }, [
+        el("div", {}, [el("div", { "class": "mono", html: "<b>P" + r.pid + "</b> requests <b>" + r.req.join("  ") + "</b>" }), el("div", { "class": "work", text: note })]),
+        el("span", { "class": "pill " + cls, text: label })]));
+    });
+    updateBank();
+  }
+  function updateBank() {
+    var b = D.banker, k = Math.floor(K.t), work = b.available.slice();
+    for (var i = 0; i < b.sequence.length; i++) {
+      var n = $("#k-s-" + i); if (!n) continue;
+      n.className = "seqitem" + (i < k ? " on" : "") + (i === k - 1 ? " cur" : "");
+      if (i < k) b.processes[b.sequence[i]].alloc.forEach(function (v, j) { work[j] += v; });
+    }
+    $("#k-work").innerHTML = "Work vector (free resources if those processes have finished and released everything): <b>" + work.join("  ") + "</b>";
+    kc.refresh();
+  }
+
+
+  /* =============================================================== */
+  /* Synchronization                                                  */
+  /* =============================================================== */
+  var Y = { mode: "naive", stage: 0, timer: null };
+  function bigbar(label, val, max, color, note) {
+    return '<div class="bigbar"><span>' + label + '</span><span class="track"><span class="fill" style="display:block;width:' + (val / max * 100) + '%;background:' + color + '"></span></span><span class="val">' + val.toLocaleString("en-US") + '</span></div>' + (note ? '<div class="work" style="margin:-2px 0 6px 162px">' + note + '</div>' : "");
+  }
+  function buildSync() {
+    var d = D.sync, r = d.race, lost = r.expected - r.unsafe_total;
+    $("#y-race").innerHTML =
+      bigbar("Expected", r.expected, r.expected, "#6ea8ff") +
+      bigbar("No lock", r.unsafe_total, r.expected, "#ff7b8a", lost.toLocaleString("en-US") + " increments lost (" + fmt(100 * lost / r.expected) + "%). Two threads read the same value and both write value + 1.") +
+      bigbar("With a mutex", r.safe_total, r.expected, "#7ee2a0", "Exact, every time. Measured when this page's data was generated; the amount lost varies from run to run.");
+    var p = d.pc, st = $("#y-pc-stats"); st.innerHTML = "";
+    [["Produced", p.produced, true], ["Consumed", p.consumed, false], ["Max buffer fill", p.max_occupancy + " / " + p.capacity, false],
+     ["Duplicates + missing", p.duplicates + p.missing, false], ["Order + bound violations", p.order_violations + p.bound_violations, false]].forEach(function (a) {
+      st.appendChild(el("div", { "class": "stat" + (a[2] ? " hl" : "") }, [el("b", { text: a[1] }), el("span", { text: a[0] })]));
+    });
+    var cells = ""; for (var i = 0; i < p.capacity; i++) cells += '<div class="slot-cell' + (i < p.max_occupancy ? " full" : "") + '">' + (i < p.max_occupancy ? "item" : "free") + "</div>";
+    $("#y-buffer").innerHTML = '<div class="slots">' + cells + "</div>";
+    $("#y-pc-note").textContent = p.producers + " producers and " + p.consumers + " consumers moved " + p.produced + " items through " + p.capacity +
+      " slots. The 'empty' semaphore stops producers when the buffer is full, 'full' stops consumers when it is empty, and a mutex guards the indices. Invariants held: " + (p.ok ? "yes." : "NO.");
+    document.querySelectorAll("#y-modes button").forEach(function (b) {
+      b.addEventListener("click", function () { Y.mode = b.dataset.m; replayPhil(); });
+    });
+    $("#y-replay").addEventListener("click", replayPhil);
+    replayPhil();
+  }
+  function replayPhil() {
+    clearInterval(Y.timer);
+    document.querySelectorAll("#y-modes button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.m === Y.mode ? "true" : "false"); });
+    var n = D.sync.philosophers.naive.n;
+    Y.stage = 0; drawPhil();
+    Y.timer = setInterval(function () { Y.stage++; drawPhil(); if (Y.stage >= n + 2) clearInterval(Y.timer); }, 650);
+  }
+  function drawPhil() {
+    var res = D.sync.philosophers[Y.mode], n = res.n, cx = 190, cy = 175, R = 124, ordered = Y.mode === "ordered";
+    var ang = function (k) { return (-90 + k * 360 / n) * Math.PI / 180; };
+    var pos = function (a, rad) { return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]; };
+    var holds = ordered ? n + 2 : Math.min(Y.stage, n), waiting = !ordered && Y.stage >= n + 1;
+    var svg = '<svg viewBox="0 0 380 350" width="100%" role="img" aria-label="' + (ordered ? "Five philosophers, all fed" : "Five philosophers in a circular wait") + '">';
+    svg += '<circle cx="' + cx + '" cy="' + cy + '" r="70" fill="#0d1429" stroke="#26335a"/>';
+    var i, f, ph, a;
+    for (i = 0; i < n; i++) {
+      a = ang(i); ph = pos(a, R);
+      var fed = ordered, stuck = waiting;
+      if (!ordered && i < holds) {                // holds its left fork i
+        var lf = pos(ang(i) + Math.PI / n, 70);
+        svg += '<line x1="' + ph[0] + '" y1="' + ph[1] + '" x2="' + lf[0] + '" y2="' + lf[1] + '" stroke="#ffc56b" stroke-width="3"/>';
+      }
+      if (waiting) {                              // waits for right fork (i+1)%n
+        var rf = pos(ang((i + 1) % n) + Math.PI / n, 70);
+        if ((i + 1) % n === i) rf = ph;
+        svg += '<line x1="' + ph[0] + '" y1="' + ph[1] + '" x2="' + rf[0] + '" y2="' + rf[1] + '" stroke="#ff7b8a" stroke-width="1.8" stroke-dasharray="5 4" opacity=".85"/>';
+      }
+      svg += '<circle cx="' + ph[0] + '" cy="' + ph[1] + '" r="27" fill="' + (fed ? "#14341f" : stuck ? "#3b1a28" : "#121a31") + '" stroke="' + (fed ? "#7ee2a0" : stuck ? "#ff7b8a" : "#6ea8ff") + '" stroke-width="2.5"/>' +
+             '<text x="' + ph[0] + '" y="' + (ph[1] - 2) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#e9edf8">P' + i + '</text>' +
+             '<text x="' + ph[0] + '" y="' + (ph[1] + 12) + '" text-anchor="middle" font-size="10" fill="#94a1c2">' + (fed ? "\u00d7" + res.meals[i] : stuck ? "waiting" : "thinking") + "</text>";
+    }
+    for (i = 0; i < n; i++) {                     // forks sit between philosopher i and i+1
+      a = ang(i) + Math.PI / n; f = pos(a, 70);
+      var held = !ordered && i < holds;
+      svg += '<g><circle cx="' + f[0] + '" cy="' + f[1] + '" r="9" fill="' + (held ? "#ffc56b" : "#18223f") + '" stroke="' + (held ? "#ffc56b" : "#4b5a8c") + '"/>' +
+             '<text x="' + f[0] + '" y="' + (f[1] + 4) + '" text-anchor="middle" font-size="10" font-weight="700" fill="' + (held ? "#1a1305" : "#94a1c2") + '">' + "F" + i + "</text></g>";
+    }
+    svg += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" font-size="13" font-weight="700" fill="' + (ordered ? "#7ee2a0" : waiting ? "#ff7b8a" : "#94a1c2") + '">' +
+           (ordered ? "ALL FED" : waiting ? "DEADLOCK" : "table") + "</text></svg>";
+    $("#y-table").innerHTML = svg;
+    var txt = ordered
+      ? '<p class="verdict good">No deadlock: every philosopher ate ' + res.meals_each + ' times.</p><p class="lede" style="margin:0">Each philosopher picks up the <b>lower-numbered</b> fork first. Philosopher ' + (n - 1) + ' therefore reaches for fork 0 before fork ' + (n - 1) + ', so the chain of waiting can never close into a circle. Breaking the circular-wait condition is enough.</p>'
+      : '<p class="verdict ' + (waiting ? "bad" : "") + '">' + (waiting ? "Deadlock detected: all " + n + " philosophers are stuck." : "Everyone grabs their left fork...") + '</p><p class="lede" style="margin:0">Each philosopher takes the left fork, then reaches for the right one, which the neighbour already holds. Nobody can proceed and nobody lets go: hold-and-wait plus a circular wait. The program detects it with a timed lock instead of hanging.</p>';
+    $("#y-phil-text").innerHTML = txt;
+  }
+
+  /* =============================================================== */
+  /* Animation loop                                                   */
+  /* =============================================================== */
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+    if (S.playing) { S.t += dt * S.speed; if (S.t >= sres().makespan) { S.t = sres().makespan; S.playing = false; syncButtons(); } updateSched(); }
+    if (P.playing) { P.t += dt * S.speed * 0.7 + dt * P.speed * 0.3; var m = pres().steps.length; if (P.t >= m) { P.t = m; P.playing = false; syncButtons(); } updatePage(); }
+    if (K.playing) { K.t += dt * K.speed * 0.6; var mm = D.banker.sequence.length; if (K.t >= mm) { K.t = mm; K.playing = false; syncButtons(); } updateBank(); }
+    requestAnimationFrame(frame);
+  }
+
+  buildSched(); buildPage(); buildBelady(); buildBank(); buildSync(); syncButtons();
+  requestAnimationFrame(frame);
+
+  /* test hook for automated screenshots / video */
+  window.OSightUI = { S: S, P: P, K: K, sched: function (i) { S.i = i; S.t = 0; S.playing = false; buildSched(); syncButtons(); },
+    page: function (i) { P.i = i; P.t = 0; P.playing = false; buildPage(); syncButtons(); },
+    phil: function (mode) { Y.mode = mode; replayPhil(); },
+    tab: function (name) { document.querySelector('nav button[data-tab="' + name + '"]').click(); },
+    play: function (which) { var o = { sched: S, page: P, bank: K }[which]; if (o.t >= (which === "sched" ? sres().makespan : which === "page" ? pres().steps.length : D.banker.sequence.length)) o.t = 0; o.playing = true; syncButtons(); } };
+})();
+</script>
+</body>
+</html>

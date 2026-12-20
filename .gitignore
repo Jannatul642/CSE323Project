@@ -1,0 +1,6 @@
+osight
+test_osight
+*.o
+__pycache__/
+test_sync_asan
+test_sync_tsan

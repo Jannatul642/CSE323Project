@@ -1,0 +1,6 @@
+# name  arrival  burst  priority   (lower priority number = more important)
+Editor     0    6    2
+Compiler   2    10   3
+Backup     3    14   5
+Shell      5    2    1
+Browser    8    7    2

@@ -1,0 +1,5 @@
+# Two processes each hold 1 unit and may need 2; nothing is free -> UNSAFE
+2 1
+0
+1  2
+1  2
